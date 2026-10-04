@@ -1741,6 +1741,54 @@ final class AppStore: ObservableObject {
         return "Pasted text"
     }
 
+    // MARK: Copied-link prompt
+
+    /// True while the "You copied a link" banner is up.
+    @Published var clipboardLinkReady = false
+    /// The pasteboard's change count we already offered (or the user dismissed), so the same
+    /// copy never prompts twice — kept across launches.
+    private var offeredPasteboardChange: Int {
+        get { UserDefaults.standard.integer(forKey: "gsOfferedPasteboardChange") }
+        set { UserDefaults.standard.set(newValue, forKey: "gsOfferedPasteboardChange") }
+    }
+
+    /// Called when the app comes to the foreground. Only asks iOS whether the clipboard holds
+    /// something that *looks like* a web link — that check reads nothing, so it never shows
+    /// the "Allow Paste" prompt. The link itself is read only when the user taps Import.
+    func checkClipboardForLink() {
+        guard phase == .app, !clipboardLinkReady else { return }
+        let board = UIPasteboard.general
+        let change = board.changeCount
+        guard change != offeredPasteboardChange, board.hasURLs || board.hasStrings else { return }
+        board.detectPatterns(for: [\.probableWebURL]) { [weak self] result in
+            guard case .success(let found) = result, found.contains(\.probableWebURL) else { return }
+            DispatchQueue.main.async {
+                guard let self, self.phase == .app else { return }
+                self.offeredPasteboardChange = change
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { self.clipboardLinkReady = true }
+            }
+        }
+    }
+
+    func dismissClipboardLink() {
+        withAnimation(.easeOut(duration: 0.2)) { clipboardLinkReady = false }
+    }
+
+    /// The user tapped Import: read the link (iOS may ask once to allow pasting) and run the
+    /// normal import with it.
+    func importClipboardLink() {
+        dismissClipboardLink()
+        let board = UIPasteboard.general
+        let raw = board.url?.absoluteString ?? board.string ?? ""
+        guard let link = raw.range(of: #"https?://\S+"#, options: .regularExpression).map({ String(raw[$0]) }) else {
+            showToast("Couldn't read the copied link")
+            return
+        }
+        importText = link
+        go(to: .importer)
+        analyze()
+    }
+
     func analyze() {
         let t = importText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }

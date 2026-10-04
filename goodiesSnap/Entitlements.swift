@@ -185,7 +185,7 @@ enum PaywallReason: Equatable {
         case .upgrade:
             return "Import from anywhere, plan your week, and know what the shop will cost before you go."
         case .onboardingComplete:
-            return "Your recipes, plan and list are saved either way. Upgrade when you want to import without limits and plan every week."
+            return "Keep importing, planning and pricing your week. Everything you just made stays saved on Free."
         }
     }
 

@@ -92,6 +92,9 @@ enum RecipeExtractor {
             \(metaSummary(of: page))
             """
             imageURL = "https://img.youtube.com/vi/\(videoID)/hqdefault.jpg"
+        } else if socialPlatform(for: trimmed) == "TikTok", let post = await tikTokPost(trimmed) {
+            content = post.content
+            imageURL = post.thumbnail
         } else if trimmed.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil {
             let page = try await fetchPage(url: trimmed)
             imageURL = ogImage(of: page)
@@ -602,6 +605,9 @@ enum RecipeExtractor {
             let page = try await fetchPage(url: "https://www.youtube.com/watch?v=\(videoID)")
             content = "YouTube cooking video. Reconstruct the most plausible full recipe from its metadata.\n" + metaSummary(of: page)
             imageURL = "https://img.youtube.com/vi/\(videoID)/hqdefault.jpg"
+        } else if socialPlatform(for: trimmed) == "TikTok", let post = await tikTokPost(trimmed) {
+            content = post.content
+            imageURL = post.thumbnail
         } else if trimmed.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil {
             let page = try await fetchPage(url: trimmed)
             imageURL = ogImage(of: page)
@@ -706,6 +712,56 @@ enum RecipeExtractor {
             }
         }
         return nil
+    }
+
+    /// TikTok's web page is a JavaScript shell with no caption in it, so scraping finds nothing.
+    /// Its public oEmbed endpoint (no key needed) returns the full caption — where creators
+    /// write the recipe — plus the author and a thumbnail. Short links (vm.tiktok.com,
+    /// tiktok.com/t/…) are resolved to the full video URL first.
+    static func tikTokPost(_ url: String) async -> (content: String, thumbnail: String?)? {
+        // TikTok rejects "HTTPS://…" (keyboards auto-capitalise typed links); normalise first.
+        var videoURL = url
+        if var c = URLComponents(string: url) {
+            c.scheme = c.scheme?.lowercased()
+            c.host = c.host?.lowercased()
+            videoURL = c.string ?? url
+        }
+        // Short share links (vt./vm.tiktok.com, /t/…) redirect to the post; resolve them first.
+        if !videoURL.contains("/video/"), !videoURL.contains("/photo/"), let u = URL(string: videoURL) {
+            var request = URLRequest(url: u)
+            request.timeoutInterval = 15
+            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
+                             forHTTPHeaderField: "User-Agent")
+            if let (_, response) = try? await URLSession.shared.data(for: request),
+               let final = response.url?.absoluteString {
+                videoURL = final
+            }
+        }
+        // oEmbed only accepts the /video/ form: photo (slideshow) posts at /photo/<id> and the
+        // mobile /v/<id>.html form return 400. The post id is the same in every form, so rebuild
+        // a canonical link from it; the username part doesn't matter to oEmbed.
+        if let id = videoURL.range(of: #"/(?:video|photo|v)/(\d{8,})"#, options: .regularExpression)
+            .flatMap({ videoURL[$0].split(separator: "/").last })
+            .map({ $0.replacingOccurrences(of: ".html", with: "") }) {
+            videoURL = "https://www.tiktok.com/@_/video/\(id)"
+        }
+        var comps = URLComponents(string: "https://www.tiktok.com/oembed")!
+        comps.queryItems = [URLQueryItem(name: "url", value: videoURL)]
+        guard let oembed = comps.url,
+              let (data, response) = try? await URLSession.shared.data(from: oembed),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let caption = json["title"] as? String,
+              !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        let author = json["author_name"] as? String ?? ""
+        let content = """
+        TikTok post\(author.isEmpty ? "" : " by \(author)"). The recipe is usually written in the caption. \
+        Reconstruct the full recipe from the caption below; ignore hashtags. If the caption has no \
+        recipe, say so rather than inventing one.
+        Caption: \(caption)
+        """
+        return (content, json["thumbnail_url"] as? String)
     }
 
     /// The social platform a URL belongs to, if any — used both to label the import and to

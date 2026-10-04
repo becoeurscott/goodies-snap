@@ -29,6 +29,11 @@ struct MealPlanView: View {
                     .buttonStyle(.plain)
                 }
 
+                if store.plannedCount > 0, let week = store.weekCost(for: store.plannedRecipes) {
+                    weekCostCard(week)
+                        .padding(.top, 14)
+                }
+
                 VStack(spacing: 0) {
                     ForEach(Array(store.planDays.enumerated()), id: \.offset) { _, entry in
                         DayRow(day: entry.day, date: entry.date, isToday: entry.isToday)
@@ -40,6 +45,37 @@ struct MealPlanView: View {
             .padding(.top, 16)
             .padding(.bottom, 116)
         }
+    }
+
+    /// The week's shopping in one number. Shared ingredients count once (`weekCost`), so
+    /// "per dinner" is the honest average, not the sum of each recipe's own total.
+    private func weekCostCard(_ week: AppStore.ItemPrice) -> some View {
+        let perDinner = week.cents / max(1, store.plannedCount)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This week's shopping")
+                    .font(nunito(12.5, .bold))
+                    .foregroundStyle(Color.white.opacity(0.65))
+                Text((week.isEstimate ? "≈ " : "") + store.formatPrice(week.cents))
+                    .font(nunito(26, .black))
+                    .foregroundStyle(.white)
+                Text("\(store.formatPrice(perDinner)) per dinner · \(store.plannedCount) planned")
+                    .font(nunito(12, .semibold))
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+            Spacer()
+            Button { store.planToShopping() } label: {
+                Text("Shop it")
+                    .font(nunito(13, .extrabold))
+                    .foregroundStyle(Color.gsFg)
+                    .padding(.horizontal, 16)
+                    .frame(height: 38)
+                    .background(Color.gsPeach, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .background(Color.gsDock, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 

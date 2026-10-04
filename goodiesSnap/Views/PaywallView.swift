@@ -293,7 +293,7 @@ struct PaywallView: View {
     /// point leads with what they were stopped from doing.
     private var headline: String {
         switch store.paywallReason {
-        case .onboardingComplete: return "Your food system\nis ready"
+        case .onboardingComplete: return "You've planned\nyour first meal"
         case .upgrade: return "Your personal\nfood planner"
         default: return "More recipes,\nmore possibilities"
         }

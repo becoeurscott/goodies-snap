@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var social: SocialStore
+    @Environment(\.scenePhase) private var scenePhase
     /// Live translation of the interactive edge-swipe back gesture.
     @State private var backDrag: CGFloat = 0
 
@@ -12,6 +13,15 @@ struct RootView: View {
 
             if store.phase == .app {
                 appContent
+            }
+
+            if store.phase == .app && store.clipboardLinkReady {
+                CopiedLinkBanner()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(90)
             }
 
             if store.phase == .onboard {
@@ -65,6 +75,13 @@ struct RootView: View {
         // Sign-in state and the post-sign-in redirect are driven by SocialStore.onSignedIn
         // (wired in App.swift) — a deterministic callback, not a fragile view onChange.
         .onChange(of: social.signedIn) { _, yes in store.isAuthenticated = yes }
+        // Coming back from TikTok/Instagram/YouTube with a copied link → offer to import it.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.checkClipboardForLink() }
+        }
+        .onChange(of: store.phase) { _, phase in
+            if phase == .app { store.checkClipboardForLink() }
+        }
         .onChange(of: social.isGuest) { _, yes in store.isGuestSession = yes }
         // The token is what lets AI calls use the metered proxy instead of a local key.
         .onChange(of: social.session?.accessToken) { _, token in
@@ -531,6 +548,57 @@ private struct BarGlass<S: InsettableShape>: ViewModifier {
                 .background(Color(hex: 0x231705).opacity(0.72), in: shape)
                 .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.22), radius: 22, x: 0, y: 10)
+        }
+    }
+}
+
+
+/// "You copied a link" prompt. Appears when the app opens with a web link on the clipboard
+/// (typically just copied from a social app) and imports it in one tap.
+struct CopiedLinkBanner: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "link")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.gsFg)
+                .frame(width: 40, height: 40)
+                .background(Color.gsPeach, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("You copied a link")
+                    .font(nunito(14.5, .extrabold))
+                    .foregroundStyle(.white)
+                Text("Turn it into a recipe?")
+                    .font(nunito(12, .semibold))
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+            Spacer(minLength: 6)
+            Button { store.importClipboardLink() } label: {
+                Text("Import")
+                    .font(nunito(13, .extrabold))
+                    .foregroundStyle(Color.gsFg)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(Color.gsPeach, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Button { store.dismissClipboardLink() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.6))
+                    .frame(width: 28, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(12)
+        .background(Color.gsDock, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
+        .task {
+            // Out of the way on its own if ignored.
+            try? await Task.sleep(for: .seconds(12))
+            store.dismissClipboardLink()
         }
     }
 }

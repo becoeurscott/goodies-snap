@@ -33,10 +33,18 @@ struct RecipeDetailView: View {
                         }
                         .padding(.top, 14)
 
-                        Text("Approx. \(sel.cal) kcal per serving · protein \(sel.macros.protein) g · carbs \(sel.macros.carbs) g · fat \(sel.macros.fat) g")
-                            .font(nunito(12, .semibold))
-                            .foregroundStyle(Color.gsMuted)
-                            .padding(.top, 12)
+                        if let total = store.recipeCost(sel), let each = store.costPerServing(sel) {
+                            costCard(total: total, perServing: each, servings: sel.servings)
+                                .padding(.top, 14)
+                        }
+
+                        // Catalog recipes arrive without nutrition; "0 kcal" would read as a fact.
+                        if sel.cal > 0 {
+                            Text("Approx. \(sel.cal) kcal per serving · protein \(sel.macros.protein) g · carbs \(sel.macros.carbs) g · fat \(sel.macros.fat) g")
+                                .font(nunito(12, .semibold))
+                                .foregroundStyle(Color.gsMuted)
+                                .padding(.top, 12)
+                        }
 
                         HStack(alignment: .firstTextBaseline) {
                             Text("Ingredients")
@@ -276,6 +284,43 @@ struct RecipeDetailView: View {
             .padding(.horizontal, 18)
             .padding(.top, 60)
         }
+    }
+
+    /// What the dish costs to shop for — the thing a saved recipe alone can't tell you.
+    /// Ingredients already on the list as "have it" aren't counted.
+    private func costCard(total: AppStore.ItemPrice, perServing: AppStore.ItemPrice, servings: Int) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "cart.fill")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.gsAccentInk)
+                .frame(width: 38, height: 38)
+                .background(Color.gsPeach.opacity(0.35), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text((total.isEstimate ? "≈ " : "") + store.formatPrice(total.cents))
+                        .font(nunito(19, .black))
+                    Text("to make")
+                        .font(nunito(12.5, .bold))
+                        .foregroundStyle(Color.gsMuted)
+                }
+                Text("\(store.formatPrice(perServing.cents)) per serving · serves \(max(1, servings))")
+                    .font(nunito(12, .semibold))
+                    .foregroundStyle(Color.gsMuted)
+            }
+            Spacer(minLength: 4)
+            if total.isEstimate {
+                Text("Estimate")
+                    .font(nunito(10.5, .extrabold))
+                    .foregroundStyle(Color.gsAccentInk)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.gsPeachSoft, in: Capsule())
+            }
+        }
+        .padding(12)
+        .background(Color.gsCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.fg(0.08), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     private func statChip(_ text: String) -> some View {
