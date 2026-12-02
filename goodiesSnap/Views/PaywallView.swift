@@ -188,6 +188,12 @@ struct PaywallView: View {
                 }
                 .padding(.top, 18)
 
+                // Required next to the purchase (App Review 3.1.2(c)): working links to the
+                // Terms of Use (EULA) and Privacy Policy, visible without scrolling past the
+                // plans.
+                legalLinks
+                    .padding(.top, 14)
+
                 if store.paywallReason == .onboardingComplete {
                     freeCard.padding(.top, 20)
                 }
@@ -235,10 +241,10 @@ struct PaywallView: View {
                     .padding(.horizontal, 16)
 
                 HStack(spacing: 16) {
-                    Link("Terms of Use", destination: Legal.terms)
+                    Link("Terms of Use (EULA)", destination: Legal.terms)
                     Link("Privacy Policy", destination: Legal.privacy)
                 }
-                .font(nunito(11, .extrabold))
+                .font(nunito(13, .extrabold))
                 .foregroundStyle(Color.gsAccentInk)
                 .padding(.top, 8)
             }
@@ -291,6 +297,18 @@ struct PaywallView: View {
 
     /// The end-of-onboarding pitch leads with what the user just built; every other entry
     /// point leads with what they were stopped from doing.
+    private var legalLinks: some View {
+        HStack(spacing: 6) {
+            Link("Terms of Use (EULA)", destination: Legal.terms)
+            Text("·").foregroundStyle(Color.gsMuted)
+            Link("Privacy Policy", destination: Legal.privacy)
+        }
+        .font(nunito(14, .extrabold))
+        .underline()
+        .foregroundStyle(Color.gsAccentInk)
+        .frame(maxWidth: .infinity)
+    }
+
     private var headline: String {
         switch store.paywallReason {
         case .onboardingComplete: return "You've planned\nyour first meal"

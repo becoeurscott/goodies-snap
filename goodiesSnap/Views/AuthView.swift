@@ -160,6 +160,26 @@ struct AuthView: View {
                 .buttonStyle(PressableStyle(scale: 0.94))
             }
             Spacer()
+            if store.isSettingUpAccount {
+                // An account is optional (App Review 5.1.1(v)): recipes, scanning, planning
+                // and shopping all work as a guest; only community posting needs one.
+                Button {
+                    Task {
+                        await social.startGuestSessionIfNeeded()
+                        store.enterApp()
+                    }
+                } label: {
+                    Text("Not now")
+                        .font(nunito(14, .extrabold))
+                        .foregroundStyle(Color.gsFg.opacity(0.6))
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(Color.gsCard, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.gsFg.opacity(0.08), lineWidth: 1))
+                }
+                .buttonStyle(PressableStyle(scale: 0.96))
+                .accessibilityLabel("Continue without an account")
+            }
         }
         .frame(height: 42)
         .padding(.top, 8)

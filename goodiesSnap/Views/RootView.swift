@@ -80,7 +80,12 @@ struct RootView: View {
             if phase == .active { store.checkClipboardForLink() }
         }
         .onChange(of: store.phase) { _, phase in
-            if phase == .app { store.checkClipboardForLink() }
+            if phase == .app {
+                store.checkClipboardForLink()
+                // Without an account the app runs on a guest session, so free features
+                // (importing, scanning) work instead of asking to sign up.
+                if !social.signedIn { Task { await social.startGuestSessionIfNeeded() } }
+            }
         }
         .onChange(of: social.isGuest) { _, yes in store.isGuestSession = yes }
         // The token is what lets AI calls use the metered proxy instead of a local key.

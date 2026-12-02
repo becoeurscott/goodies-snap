@@ -787,8 +787,10 @@ final class AppStore: ObservableObject {
             if isAuthenticated {
                 phase = .app
             } else if hasOnboarded || hasCompletedOnboarding {
-                authReason = .general
-                phase = .createAccount
+                // No sign-up wall on launch: the app works without an account (App Review
+                // 5.1.1(v)). RootView restores a guest session; account-only features ask
+                // for sign-in when they're used.
+                phase = .app
             } else {
                 // First launch: straight into the flow. It opens its own guest session, so
                 // the extraction on step 4 can run before any account exists.
